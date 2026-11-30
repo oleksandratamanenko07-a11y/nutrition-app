@@ -905,4 +905,14 @@ assert.deepEqual(groupHistory([{ cleared_at: '2026-01-01T10:00:00Z' }, { cleared
   assert.doesNotThrow(() => adv(day3(2500, 70, 100, 300)));
 }
 
+// Серія за актуальними днями: видалили записи одного дня — серія коротшає, а загальна кількість і найкраща серія лишаються
+{
+  const all = ['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27'];
+  const active = all.filter((d) => d !== '2026-11-22'); // день 22 видалено
+  const r = computeAchievements(all, '2026-11-27', active);
+  assert.equal(r.currentStreak, 5, 'з 27 назад до 23 листопада');
+  assert.equal(r.bestStreak, 8);
+  assert.equal(r.totalDays, 8);
+  assert.equal(computeAchievements(all, '2026-11-27').currentStreak, 8, 'без active — як раніше');
+}
 console.log('OK: усі перевірки пройдені');
