@@ -313,6 +313,7 @@ export function Home({
   day,
   onWater,
   days,
+  active,
   today,
   date,
   onChanged,
@@ -322,6 +323,7 @@ export function Home({
   day: Day;
   onWater: (ml: number) => Promise<void>;
   days: string[] | null;
+  active?: string[];
   today: string;
   /** Обраний на головній день */
   date: string;
@@ -354,9 +356,11 @@ export function Home({
     <>
       <section className="card center-card">
         <div className="ring-stage">
-          {days && <StreakMedal days={days} today={today} onClick={onOpenProfile} />}
+          {days && <StreakMedal days={days} active={active} today={today} onClick={onOpenProfile} />}
           <button type="button" className="plus-btn" aria-label={t.home.addAria} onClick={() => setMenuOpen(true)}>
-            +
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" />
+            </svg>
           </button>
           <Ring eaten={sum.kcal} goal={kcalGoal} onOpen={() => setOpenMacro('kcal')} />
         </div>

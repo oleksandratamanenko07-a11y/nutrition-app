@@ -14,12 +14,14 @@ export function ProfileTab({
   onEdit,
   onProfile,
   days,
+  active,
   today,
 }: {
   profile: Profile;
   onEdit: () => void;
   onProfile: (p: Profile) => void;
   days: string[] | null;
+  active?: string[];
   today: string;
 }) {
   const kg = (v: number | null) =>
@@ -79,7 +81,7 @@ export function ProfileTab({
         ⚖️ {t.weight.open}
       </button>
 
-      {days && <AchievementsFull days={days} today={today} />}
+      {days && <AchievementsFull days={days} active={active} today={today} />}
 
       <section className="card">
         <h2>{t.profile.data}</h2>

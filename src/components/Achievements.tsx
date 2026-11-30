@@ -50,8 +50,8 @@ function nextText(next: Medal | null, left: number | null): string {
 }
 
 /** Компактний блок для головної: дні, серія, остання медаль, скільки лишилось до наступної. */
-export function AchievementsSummary({ days, today }: { days: string[]; today: string }) {
-  const a = computeAchievements(days, today);
+export function AchievementsSummary({ days, today, active }: { days: string[]; today: string; active?: string[] }) {
+  const a = computeAchievements(days, today, active);
   const lastIdx = a.earned.length - 1;
   return (
     <section className="card">
@@ -76,8 +76,8 @@ export function AchievementsSummary({ days, today }: { days: string[]; today: st
 }
 
 /** Повний блок для профілю: статистика і всі медалі. */
-export function AchievementsFull({ days, today }: { days: string[]; today: string }) {
-  const a = computeAchievements(days, today);
+export function AchievementsFull({ days, today, active }: { days: string[]; today: string; active?: string[] }) {
+  const a = computeAchievements(days, today, active);
   return (
     <section className="card">
       <h2>{t.achievements.title}</h2>
@@ -114,8 +114,8 @@ export function AchievementsFull({ days, today }: { days: string[]; today: strin
 }
 
 /** Медаль серії для кутка головної: лише значок із кількістю днів запису поспіль усередині */
-export function StreakMedal({ days, today, onClick }: { days: string[]; today: string; onClick?: () => void }) {
-  const n = computeAchievements(days, today).currentStreak;
+export function StreakMedal({ days, today, active, onClick }: { days: string[]; today: string; active?: string[]; onClick?: () => void }) {
+  const n = computeAchievements(days, today, active).currentStreak;
   const live = n > 0;
   const color = live ? '#e0b100' : '#8a929c';
   return (
