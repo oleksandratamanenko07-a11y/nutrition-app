@@ -216,9 +216,16 @@ export async function addWater(date: string, amountMl: number): Promise<number> 
 
 // ---------- Дні ведення щоденника ----------
 
-export async function getLoggedDays(): Promise<string[]> {
-  const r = await request<{ days: string[] }>('/api/days');
-  return r.days;
+export interface LoggedDays {
+  /** усі дні, коли щоденник вівся колись */
+  days: string[];
+  /** дні, у які записи є зараз (від них рахується поточна серія) */
+  active: string[];
+}
+
+export async function getLoggedDays(): Promise<LoggedDays> {
+  const r = await request<{ days: string[]; active?: string[] }>('/api/days');
+  return { days: r.days, active: r.active ?? r.days };
 }
 
 // ---------- Продукти: штрихкод, пошук, нещодавні ----------

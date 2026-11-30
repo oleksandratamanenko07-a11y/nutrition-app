@@ -34,9 +34,13 @@ export interface Achievements {
   daysToNext: number | null;
 }
 
-export function computeAchievements(days: string[], today: string): Achievements {
+/**
+ * days — усі дні, коли щоденник вівся колись (медалі та «найкраща серія» не пропадають, якщо записи видалити).
+ * active — дні, у які записи є зараз; від них рахується поточна серія. Якщо не передано, береться days.
+ */
+export function computeAchievements(days: string[], today: string, active?: string[]): Achievements {
   const nums = [...new Set(days.map(toNum))].sort((a, b) => a - b);
-  const set = new Set(nums);
+  const set = new Set((active ?? days).map(toNum));
   const todayN = toNum(today);
 
   let best = 0;
@@ -48,7 +52,8 @@ export function computeAchievements(days: string[], today: string): Achievements
     prev = n;
   }
 
-  // Серія жива, якщо є запис сьогодні; якщо сьогодні ще немає — рахуємо від учора
+  // Поточна серія жива, якщо є запис сьогодні; якщо сьогодні ще немає — рахуємо від учора.
+  // Рахуємо за днями, у яких записи є зараз: видалили записи дня — серія коротшає.
   let cursor = set.has(todayN) ? todayN : todayN - 1;
   let current = 0;
   while (set.has(cursor)) {
