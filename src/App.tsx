@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { t } from './i18n/uk';
-import { addWater, ApiError, getLoggedDays, getProfile, saveSettings, type Profile } from './lib/api';
+import { addWater, ApiError, getLoggedDays, getProfile, saveSettings, type LoggedDays, type Profile } from './lib/api';
 import { useDay } from './lib/day';
 import { initData, localDate, timeZone } from './lib/telegram';
 import { Diary } from './components/Diary';
@@ -130,12 +130,14 @@ function Main({
   const [tab, setTab] = useState<Tab>('home');
   const [flash, setFlash] = useState('');
   const { day, loading, error, reload } = useDay(date);
-  const [days, setDays] = useState<string[] | null>(null);
+  const [logged, setLogged] = useState<LoggedDays | null>(null);
+  const days = logged?.days ?? null;
+  const active = logged?.active;
   const [daysFailed, setDaysFailed] = useState(false);
 
   const loadDays = useCallback(async () => {
     try {
-      setDays(await getLoggedDays());
+      setLogged(await getLoggedDays());
       setDaysFailed(false);
     } catch {
       // медалі — другорядна функція: головний екран працює і без них, але помилку показуємо
@@ -211,6 +213,7 @@ function Main({
             day={day}
             onWater={onWater}
             days={days}
+            active={active}
             today={today}
             date={date}
             onChanged={() => reloadAll(true)}
@@ -219,7 +222,7 @@ function Main({
         {day && tab === 'diary' && <Diary date={date} entries={day.entries} reload={reloadAll} />}
         {tab === 'dishes' && <Dishes today={today} onAdded={reloadAll} />}
         {tab === 'shopping' && <Shopping />}
-        {tab === 'profile' && <ProfileTab profile={profile} onEdit={onEdit} onProfile={onProfile} days={days} today={today} />}
+        {tab === 'profile' && <ProfileTab profile={profile} onEdit={onEdit} onProfile={onProfile} days={days} active={active} today={today} />}
       </main>
       <TabBar tab={tab} onChange={setTab} />
     </div>
