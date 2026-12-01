@@ -25,6 +25,7 @@ import { ringFill, ringPercent } from '../src/lib/ring.ts';
 import { CATEGORIES, normCategory } from '../api/_lib/library.ts';
 import { cleanExtra, knownExtras, parseExtras } from '../api/_lib/extras.ts';
 import { parseExtrasOff } from '../api/_lib/off.ts';
+import { scaleTo100 } from '../src/lib/portion.ts';
 import { buildAdvice } from '../api/_lib/advice.ts';
 import { cleanItem, fromBase, newInviteCode, normCode, planMerge, toBase } from '../api/_lib/shopping.ts';
 import { formatQty, groupHistory, progress, sortItems, timeLeft } from '../src/lib/shoppingCalc.ts';
@@ -915,4 +916,14 @@ assert.deepEqual(groupHistory([{ cleared_at: '2026-01-01T10:00:00Z' }, { cleared
   assert.equal(r.totalDays, 8);
   assert.equal(computeAchievements(all, '2026-11-27').currentStreak, 8, 'без active — як раніше');
 }
+// Ручне введення «на порцію»: перерахунок на 100 г
+assert.equal(scaleTo100(450, 300), 150);
+assert.equal(scaleTo100(30, 300), 10);
+assert.equal(scaleTo100(7, 120), 5.83);
+assert.equal(scaleTo100(200, 50), 400);
+assert.equal(scaleTo100(10, 0), null);
+assert.equal(scaleTo100(10, -5), null);
+assert.equal(scaleTo100(NaN, 100), null);
+// round-trip: 100 г значень × вага порції / 100 повертає введене (до сотих)
+for (const [v, g] of [[450, 300], [7, 120], [13.5, 85], [0.3, 40]]) assert.ok(Math.abs((scaleTo100(v, g) * g) / 100 - v) < 0.01);
 console.log('OK: усі перевірки пройдені');
