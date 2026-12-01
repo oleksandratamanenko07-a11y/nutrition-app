@@ -25,3 +25,12 @@ export function stepCount(count: number, dir: 1 | -1): number {
 export function formatCount(n: number): string {
   return String(n).replace('.', ',');
 }
+
+/**
+ * Значення, указане на порцію вагою servingG грамів, → значення на 100 г (округлення до сотих).
+ * Некоректна вага (не більше нуля) → null.
+ */
+export function scaleTo100(value: number, servingG: number): number | null {
+  if (!Number.isFinite(value) || !Number.isFinite(servingG) || servingG <= 0) return null;
+  return Math.round((value * 10000) / servingG) / 100;
+}
