@@ -21,7 +21,7 @@ import type { Ingredient } from '../lib/recipe';
 import { DishAddForm } from './DishAdd';
 import { portion, sum } from '../lib/calc';
 import { fmtG, fmtKcal } from '../lib/day';
-import { formatCount, gramsFromPortions, portionCountFor, stepCount } from '../lib/portion';
+import { formatCount, gramsFromPortions, portionCountFor, scaleTo100, stepCount } from '../lib/portion';
 import { errorText, MealPicker, ok, parseNum, Sheet } from './ui';
 import { Scanner } from './Scanner';
 
@@ -180,16 +180,34 @@ function ProductForm({
   const [error, setError] = useState('');
   const [touched, setTouched] = useState(false);
 
-  const n = {
-    kcal: parseNum(values.kcal),
-    protein: parseNum(values.protein),
-    fat: parseNum(values.fat),
-    carbs: parseNum(values.carbs),
+  // Новий продукт, введений вручну, можна вписати «на 100 г» (за замовчуванням) або «на порцію».
+  // Усередині все зберігається на 100 г, тож решта застосунку працює як раніше.
+  const canServing = initial.source === 'manual' && initial.foodId === null;
+  const [basis, setBasis] = useState<'per100' | 'serving'>('per100');
+  const [servingG, setServingG] = useState('');
+  const serving = canServing && basis === 'serving';
+  const sg = parseNum(servingG);
+  const sgOk = ok(sg, 0.01, 5000);
+  /** Перераховує введене число на 100 г: у режимі порції — за вагою порції, інакше без змін. */
+  const to100 = (s: string): number | null => {
+    const x = parseNum(s);
+    if (x === null) return null;
+    if (!serving) return x;
+    return sgOk ? scaleTo100(x, sg!) : null;
   };
-  // Вага порції: порожньо — не задано; некоректне значення — undefined
+
+  const n = {
+    kcal: to100(values.kcal),
+    protein: to100(values.protein),
+    fat: to100(values.fat),
+    carbs: to100(values.carbs),
+  };
+  // Вага порції: порожньо — не задано; некоректне значення — undefined.
+  // У режимі «на порцію» це вага, указана вище (порція зберігається разом із продуктом).
   const pgNum = (() => {
-    if (pdef.grams.trim() === '') return null;
-    const x = parseNum(pdef.grams);
+    const src = serving ? servingG : pdef.grams;
+    if (src.trim() === '') return null;
+    const x = parseNum(src);
     return ok(x, 0.01, 5000) ? x : undefined;
   })();
   const portionValid = pgNum !== undefined;
@@ -201,13 +219,14 @@ function ProductForm({
   // клітковина, цукор, сіль: порожнє поле = «не вказано» (null), а не нуль
   const extraNum = (s: string): number | null | undefined => {
     if (s.trim() === '') return null;
-    const x = parseNum(s);
+    const x = to100(s);
     return ok(x, 0, 100) ? x : undefined; // undefined — некоректне значення
   };
   const ex = { fiber: extraNum(extras.fiber), sugar: extraNum(extras.sugar), salt: extraNum(extras.salt) };
   const extrasValid = ex.fiber !== undefined && ex.sugar !== undefined && ex.salt !== undefined;
+  const servingReady = !serving || sgOk;
   const valid =
-    extrasValid && portionValid && name.trim() !== '' && ok(n.kcal, 0, 900) && ok(n.protein, 0, 100) && ok(n.fat, 0, 100) &&
+    servingReady && extrasValid && portionValid && name.trim() !== '' && ok(n.kcal, 0, 900) && ok(n.protein, 0, 100) && ok(n.fat, 0, 100) &&
     ok(n.carbs, 0, 100) && ok(g, 0.01, 5000);
   const sumTooBig = ok(n.protein, 0, 100) && ok(n.fat, 0, 100) && ok(n.carbs, 0, 100) &&
     n.protein + n.fat + n.carbs > 105;
@@ -290,9 +309,50 @@ function ProductForm({
         />
       </label>
 
+      {canServing && (
+        <div className="field">
+          <div className="segmented">
+            <button
+              type="button"
+              className={basis === 'per100' ? 'active' : ''}
+              onClick={() => {
+                setBasis('per100');
+                setUnit('g');
+              }}
+            >
+              {t.basis.per100}
+            </button>
+            <button
+              type="button"
+              className={basis === 'serving' ? 'active' : ''}
+              onClick={() => {
+                setBasis('serving');
+                setUnit('portion');
+                setCount('1');
+              }}
+            >
+              {t.basis.serving}
+            </button>
+          </div>
+        </div>
+      )}
+      {serving && (
+        <label className="field">
+          <span>{t.basis.servingWeight}</span>
+          <input
+            inputMode="decimal"
+            value={servingG}
+            placeholder={t.basis.servingWeightPlaceholder}
+            onChange={(e) => setServingG(e.target.value)}
+          />
+        </label>
+      )}
       <p className="muted small">
-        {t.diary.per100}. {initial.source === 'openfoodfacts' ? t.scan.sourceOff : initial.source === 'usda' ? t.scan.sourceUsda : t.diary.per100Hint}
+        {serving
+          ? t.basis.servingHint
+          : `${t.diary.per100}. ${initial.source === 'openfoodfacts' ? t.scan.sourceOff : initial.source === 'usda' ? t.scan.sourceUsda : t.diary.per100Hint}`}
       </p>
+      {serving && !sgOk && (touched || servingG.trim() !== '') && <p className="error small">{t.basis.needWeight}</p>}
       <div className="grid2">
         {NUTRIENTS.map((k) => {
           const empty = values[k].trim() === '';
@@ -316,6 +376,15 @@ function ProductForm({
       </div>
       {NUTRIENTS.some((k) => initial.missing[k] && values[k].trim() === '') && (
         <p className="error small">{t.scan.missingHint}</p>
+      )}
+      {serving && sgOk && NUTRIENTS.every((k) => n[k] !== null) && (
+        <p className="muted small">
+          {t.basis.converted}: {fmtKcal(n.kcal!)} {t.home.kcal} · {t.diary.p} {fmtG(n.protein!)} · {t.diary.f} {fmtG(n.fat!)} ·{' '}
+          {t.diary.c} {fmtG(n.carbs!)}
+        </p>
+      )}
+      {serving && sgOk && NUTRIENTS.some((k) => parseNum(values[k]) !== null && n[k] !== null && !(n[k]! <= (k === 'kcal' ? 900 : 100))) && (
+        <p className="error small">{t.basis.tooBig}</p>
       )}
       {initial.fromKj && <p className="muted small">{t.scan.fromKj}</p>}
       {initial.suspicious && <p className="error small">{t.scan.suspicious}</p>}
@@ -403,7 +472,7 @@ function ProductForm({
         )}
       </div>
 
-      {!onIngredient && (
+      {!onIngredient && !serving && (
         <details className="extras-form" open={hasPortion}>
           <summary>{t.portion.summary}</summary>
           <div className="grid2">
