@@ -2165,3 +2165,14 @@ textarea {
   color: var(--text);
   font-weight: 600;
 }
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--accent, #a78bfa);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
