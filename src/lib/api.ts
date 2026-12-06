@@ -260,18 +260,31 @@ export function lookupBarcode(code: string): Promise<BarcodeLookup> {
   return request<BarcodeLookup>(`/api/foods?barcode=${encodeURIComponent(code)}`);
 }
 
-export interface SearchResult {
+export interface SearchLocal {
   saved: Food[];
   /** Звичайні продукти без штрихкодів (USDA FoodData Central) */
   usda: Food[];
-  off: Food[];
-  off_error: boolean;
   /** ok — шукали; skipped — запит не схожий на звичайний продукт; error/no_key — база недоступна */
   usda_status: 'ok' | 'skipped' | 'error' | 'no_key';
+  /** Підказка з виправленою назвою, якщо нічого не знайшли */
+  suggest?: string | null;
 }
 
-export function searchFoods(q: string): Promise<SearchResult> {
-  return request(`/api/foods?q=${encodeURIComponent(q)}`);
+export interface SearchOff {
+  off: Food[];
+  off_error: boolean;
+}
+
+export type SearchResult = SearchLocal & SearchOff;
+
+/** Швидка частина: свої продукти + USDA */
+export function searchLocal(q: string): Promise<SearchLocal> {
+  return request(`/api/foods?q=${encodeURIComponent(q)}&part=local`);
+}
+
+/** Повільна частина: Open Food Facts */
+export function searchOff(q: string): Promise<SearchOff> {
+  return request(`/api/foods?q=${encodeURIComponent(q)}&part=off`);
 }
 
 export async function recentFoods(): Promise<Food[]> {
