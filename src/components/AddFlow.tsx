@@ -9,8 +9,10 @@ import {
   getTemplates,
   lookupBarcode,
   recentFoods,
-  searchFoods,
-  type SearchResult,
+  searchLocal,
+  searchOff,
+  type SearchLocal,
+  type SearchOff,
   type Food,
   type FrequentFood,
   type Meal,
@@ -695,39 +697,64 @@ function CombosStep({ meal, date, onSaved }: { meal: Meal; date: string; onSaved
 
 function SearchStep({ onPick, onManual }: { onPick: (f: Food) => void; onManual: () => void }) {
   const [q, setQ] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<SearchResult | null>(null);
+  const [text, setText] = useState('');
+  const [local, setLocal] = useState<SearchLocal | null>(null);
+  const [off, setOff] = useState<SearchOff | null>(null);
+  const [localLoading, setLocalLoading] = useState(false);
+  const [offLoading, setOffLoading] = useState(false);
   const [error, setError] = useState('');
+  const [retryKey, setRetryKey] = useState(0);
   const seq = useRef(0);
 
   useEffect(() => {
     // зайві пробіли на початку, в кінці та між словами не впливають на пошук
-    const text = q.replace(/\s+/g, ' ').trim();
-    if (text.length < 2) {
-      setResult(null);
-      setLoading(false);
+    const clean = q.replace(/\s+/g, ' ').trim();
+    if (clean.length < 2) {
+      seq.current += 1;
+      setLocal(null);
+      setOff(null);
+      setLocalLoading(false);
+      setOffLoading(false);
       setError('');
       return;
     }
     const id = ++seq.current;
-    setLoading(true);
-    const timer = setTimeout(async () => {
-      try {
-        const r = await searchFoods(text);
-        if (id !== seq.current) return;
-        setResult(r);
-        setError('');
-      } catch (e) {
-        if (id !== seq.current) return;
-        setError(errorText(e));
-      } finally {
-        if (id === seq.current) setLoading(false);
-      }
-    }, 500);
+    setLocalLoading(true);
+    setOffLoading(true);
+    setOff(null);
+    const timer = setTimeout(() => {
+      setText(clean);
+      // Швидка частина показується одразу, не чекаючи Open Food Facts
+      searchLocal(clean)
+        .then((r) => {
+          if (id !== seq.current) return;
+          setLocal(r);
+          setError('');
+        })
+        .catch((e) => {
+          if (id === seq.current) setError(errorText(e));
+        })
+        .finally(() => {
+          if (id === seq.current) setLocalLoading(false);
+        });
+      searchOff(clean)
+        .then((r) => {
+          if (id === seq.current) setOff(r);
+        })
+        .catch(() => {
+          if (id === seq.current) setOff({ off: [], off_error: true });
+        })
+        .finally(() => {
+          if (id === seq.current) setOffLoading(false);
+        });
+    }, 400);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, retryKey]);
 
-  const empty = result && result.saved.length === 0 && result.usda.length === 0 && result.off.length === 0;
+  const retry = () => setRetryKey((k) => k + 1);
+  const finished = !localLoading && !offLoading && (local || off);
+  const total = (local?.saved.length ?? 0) + (local?.usda.length ?? 0) + (off?.off.length ?? 0);
+  const suggest = local?.suggest && local.suggest !== text.toLowerCase() ? local.suggest : null;
 
   return (
     <>
@@ -740,42 +767,66 @@ function SearchStep({ onPick, onManual }: { onPick: (f: Food) => void; onManual:
         />
       </label>
       {q.trim().length === 1 && <p className="muted small">{t.scan.minChars}</p>}
-      {loading && <Spinner />}
       {error && <p className="error">{error}</p>}
 
-      {!loading && result && (
+      {local && (
         <>
-          {result.off_error && <p className="muted small">{t.scan.offError}</p>}
-          {(result.usda_status === 'error' || result.usda_status === 'no_key') && (
+          {(local.usda_status === 'error' || local.usda_status === 'no_key') && (
             <p className="muted small">{t.scan.usdaUnavailable}</p>
           )}
-          {result.saved.length > 0 && (
+          {local.saved.length > 0 && (
             <>
               <h3 className="subhead">{t.scan.mySaved}</h3>
-              {result.saved.map((f) => (
+              {local.saved.map((f) => (
                 <FoodRow key={f.id ?? f.name} food={f} onPick={() => onPick(f)} />
               ))}
             </>
           )}
-          {result.usda.length > 0 && (
+          {local.usda.length > 0 && (
             <>
               <h3 className="subhead">{t.scan.usdaResults}</h3>
-              {result.usda.map((f, i) => (
+              {local.usda.map((f, i) => (
                 <FoodRow key={f.name + (f.brand ?? '') + i} food={f} onPick={() => onPick(f)} />
               ))}
             </>
           )}
-          {result.off.length > 0 && (
-            <>
-              <h3 className="subhead">{t.scan.offResults}</h3>
-              {result.off.map((f, i) => (
-                <FoodRow key={(f.barcode ?? f.name) + i} food={f} onPick={() => onPick(f)} />
-              ))}
-            </>
-          )}
-          {empty && <p className="muted">{t.scan.nothing}</p>}
         </>
       )}
+
+      {off && off.off.length > 0 && (
+        <>
+          <h3 className="subhead">{t.scan.offResults}</h3>
+          {off.off.map((f, i) => (
+            <FoodRow key={(f.barcode ?? f.name) + i} food={f} onPick={() => onPick(f)} />
+          ))}
+        </>
+      )}
+
+      {offLoading && (
+        <>
+          <p className="muted small">{t.scan.offSearching}</p>
+          <Spinner />
+        </>
+      )}
+      {!offLoading && off?.off_error && (
+        <div className="banner">
+          <p className="muted small">{t.scan.offError}</p>
+          <button type="button" className="secondary" onClick={retry}>
+            {t.scan.retry}
+          </button>
+        </div>
+      )}
+
+      {suggest && (
+        <p className="muted">
+          {t.scan.didYouMean}{' '}
+          <button type="button" className="link" onClick={() => setQ(suggest)}>
+            {suggest}
+          </button>
+          ?
+        </p>
+      )}
+      {finished && total === 0 && !off?.off_error && <p className="muted">{t.scan.nothing}</p>}
 
       <button type="button" className="add" onClick={onManual}>
         + {t.scan.manualButton}
