@@ -25,6 +25,8 @@ import { ringFill, ringPercent } from '../src/lib/ring.ts';
 import { CATEGORIES, normCategory } from '../api/_lib/library.ts';
 import { cleanExtra, knownExtras, parseExtras } from '../api/_lib/extras.ts';
 import { parseExtrasOff } from '../api/_lib/off.ts';
+import { correctTokens, editDistance, fuzzyWordHit, rankByTokens as rankFuzzy, tokenize as tokenizeQ } from '../api/_lib/search.ts';
+import { parseSalHit, parseSalResponse } from '../api/_lib/off.ts';
 import { scaleTo100 } from '../src/lib/portion.ts';
 import { buildAdvice } from '../api/_lib/advice.ts';
 import { cleanItem, fromBase, newInviteCode, normCode, planMerge, toBase } from '../api/_lib/shopping.ts';
@@ -926,4 +928,71 @@ assert.equal(scaleTo100(10, -5), null);
 assert.equal(scaleTo100(NaN, 100), null);
 // round-trip: 100 г значень × вага порції / 100 повертає введене (до сотих)
 for (const [v, g] of [[450, 300], [7, 120], [13.5, 85], [0.3, 40]]) assert.ok(Math.abs((scaleTo100(v, g) * g) / 100 - v) < 0.01);
+// --- Опечатки в пошуку ---
+assert.equal(editDistance('sledz', 'sliedz', 2), 1);
+assert.equal(editDistance('molоko', 'mleko', 1), 2, 'більше ліміту → limit+1');
+assert.equal(editDistance('abcd', 'abdc', 1), 1, 'перестановка сусідніх літер');
+assert.equal(fuzzyWordHit('sledz', 'sliedz'), true, 'приклад користувача');
+assert.equal(fuzzyWordHit('sledzie', 'sliedz'), true, 'множина / початок слова');
+assert.equal(fuzzyWordHit('mleko', 'mlko'), true);
+assert.equal(fuzzyWordHit('ser', 'sir'), false, 'короткі слова не нечіткі');
+assert.equal(fuzzyWordHit('chleb', 'mleko'), false);
+{
+  const items = [{ n: 'Makrela wędzona' }, { n: 'Śledź w oleju Lisner' }, { n: 'Śledzie po kołobrzesku' }, { n: 'Mleko 3,2%' }];
+  const tk = tokenizeQ('sliedz');
+  assert.deepEqual(rankFuzzy(items, (x) => x.n, tk, true).map((x) => x.n), [], 'без нечіткого пошуку — порожньо, як і раніше');
+  assert.deepEqual(rankFuzzy(items, (x) => x.n, tk, true, true).map((x) => x.n), ['Śledź w oleju Lisner', 'Śledzie po kołobrzesku']);
+  // точний збіг вище нечіткого
+  const it2 = [{ n: 'Sledz marynowany' }, { n: 'Sliedz bakaleja' }];
+  assert.equal(rankFuzzy(it2, (x) => x.n, tokenizeQ('sliedz'), true, true)[0].n, 'Sliedz bakaleja');
+}
+assert.deepEqual(correctTokens(['sliedz'], ['sledz', 'mleko', 'chleb']), ['sledz']);
+assert.equal(correctTokens(['mleko'], ['sledz', 'mleko']), null, 'слово відоме — не чіпаємо');
+assert.equal(correctTokens(['xqzwv'], ['sledz', 'mleko']), null, 'нічого схожого');
+assert.deepEqual(correctTokens(['maslo', 'sliedz'], ['maslo', 'sledz']), ['maslo', 'sledz'], 'maslo відоме, sliedz виправлено');
+// --- Відповідь нового пошуку Open Food Facts ---
+{
+  const classic = { code: '5900000000001', product_name: 'Śledź w oleju', brands: 'Lisner,Inna', countries_tags: ['en:poland'], nutriments: { 'energy-kcal_100g': 250, proteins_100g: 12, fat_100g: 22, carbohydrates_100g: 1.5, sugars_100g: 1 }, image_front_small_url: 'https://img/x.jpg' };
+  const p1 = parseSalHit(classic);
+  assert.equal(p1.name, 'Śledź w oleju');
+  assert.equal(p1.brand, 'Lisner');
+  assert.equal(p1.barcode, '5900000000001');
+  assert.equal(p1.country, 'poland');
+  assert.equal(p1.kcal_100, 250);
+  assert.equal(p1.sugar_100, 1);
+  // назва за мовами, бренди масивом, поживні значення списком
+  const p2 = parseSalHit({ code: 5900000000002, product_name: { main: 'Heering', pl: 'Śledzie', en: 'Herring' }, brands: ['Lisner', 'X'], nutriments: [{ name: 'proteins', '100g': 14 }, { name: 'energy-kcal', '100g': 200 }] });
+  assert.equal(p2.name, 'Śledzie');
+  assert.equal(p2.brand, 'Lisner');
+  assert.equal(p2.protein_100, 14);
+  assert.equal(p2.kcal_100, 200);
+  assert.equal(parseSalHit({ code: '1' }), null, 'без назви');
+  assert.equal(parseSalHit(null), null);
+  assert.equal(parseSalResponse({ hits: [classic, { code: '2' }, 5] }).length, 1);
+  assert.deepEqual(parseSalResponse({ unexpected: true }), []);
+  assert.deepEqual(parseSalResponse(null), []);
+}
+// --- Словник USDA: опечатки й нові слова ---
+{
+  const lab = (q) => parseUsdaQuery(q)?.label ?? null;
+  assert.equal(lab('sliedz'), 'Оселедець', 'приклад користувача');
+  assert.equal(lab('śledź'), 'Оселедець');
+  assert.equal(lab('sledz'), 'Оселедець');
+  assert.equal(lab('селедка'), 'Оселедець');
+  assert.equal(lab('kefir'), 'Кефір');
+  assert.equal(lab('кефір'), 'Кефір');
+  assert.equal(lab('кефр'), 'Кефір', 'пропущена літера');
+  assert.equal(lab('twaróg chudy'), 'Сир нежирний');
+  assert.equal(lab('ser żółty'), 'Сир гауда');
+  assert.equal(lab('ogórek kiszony'), 'Солоні огірки');
+  assert.equal(lab('квашена капуста'), 'Квашена капуста');
+  assert.equal(lab('соєвий соус'), 'Соєвий соус');
+  assert.equal(lab('kiełbasa'), 'Ковбаса');
+  assert.equal(lab('пиво'), 'Пиво');
+  assert.equal(lab('жовток'), 'Яєчний жовток');
+  assert.equal(lab('qwertyuiop'), null, 'нісенітниця не потрапляє у словник');
+  assert.equal(lab('мляко'), null, 'надто короткі/далекі слова не вгадуємо');
+  assert.equal(lab('яблуко'), 'Яблуко', 'старі запити працюють як раніше');
+  assert.equal(lab('куряча грудка'), 'Куряча грудка');
+}
 console.log('OK: усі перевірки пройдені');
