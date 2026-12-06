@@ -115,3 +115,77 @@ export function parseOffProduct(raw: unknown, fallbackCode: string | null = null
     suspicious: flagSuspicious(values),
   };
 }
+
+// ---------------- Новий пошук Open Food Facts (Search-a-licious) ----------------
+
+export const SAL_BASE = 'https://search.openfoodfacts.org';
+/** Мови пошуку: українська, польська, російська, англійська */
+export const SAL_LANGS = 'uk,pl,ru,en';
+export const SAL_FIELDS =
+  'code,product_name,generic_name,brands,countries_tags,image_front_small_url,image_front_url,nutriments';
+
+/** Значення може бути рядком, масивом або словником за мовами — беремо найкорисніше */
+function anyText(v: unknown): string | null {
+  if (typeof v === 'string') return v.trim() || null;
+  if (Array.isArray(v)) {
+    for (const x of v) {
+      const t = anyText(x);
+      if (t) return t;
+    }
+    return null;
+  }
+  if (v && typeof v === 'object') {
+    const o = v as Record<string, unknown>;
+    for (const k of ['uk', 'pl', 'main', 'ru', 'en']) {
+      const t = anyText(o[k]);
+      if (t) return t;
+    }
+    for (const x of Object.values(o)) {
+      const t = anyText(x);
+      if (t) return t;
+    }
+  }
+  return null;
+}
+
+/**
+ * Продукт з відповіді Search-a-licious → наш формат. Форма відповіді може трохи відрізнятись від класичного API
+ * (назви за мовами, бренди масивом), тому спершу приводимо її до класичного вигляду. Негодне → null.
+ */
+export function parseSalHit(hit: unknown): FoodProduct | null {
+  if (!hit || typeof hit !== 'object') return null;
+  const h = hit as Record<string, unknown>;
+  let nutriments: unknown = h.nutriments;
+  if (Array.isArray(nutriments)) {
+    // [{name:'proteins', '100g': 10}, …] → {'proteins_100g': 10}
+    const o: Record<string, unknown> = {};
+    for (const x of nutriments) {
+      if (x && typeof x === 'object') {
+        const r = x as Record<string, unknown>;
+        if (typeof r.name === 'string' && r['100g'] !== undefined) o[`${r.name}_100g`] = r['100g'];
+      }
+    }
+    nutriments = o;
+  }
+  const tags = Array.isArray(h.countries_tags) ? h.countries_tags.filter((x): x is string => typeof x === 'string') : [];
+  const countries =
+    anyText(h.countries) ?? (tags.length ? tags.map((x) => x.replace(/^[a-z]{2}:/, '').replace(/-/g, ' ')).join(', ') : null);
+  return parseOffProduct({
+    code: typeof h.code === 'string' || typeof h.code === 'number' ? String(h.code) : null,
+    product_name: anyText(h.product_name),
+    generic_name: anyText(h.generic_name),
+    brands: Array.isArray(h.brands) ? h.brands.filter((x) => typeof x === 'string').join(',') : anyText(h.brands),
+    countries,
+    image_front_small_url: anyText(h.image_front_small_url),
+    image_front_url: anyText(h.image_front_url),
+    nutriments,
+  });
+}
+
+/** Достає список продуктів із відповіді Search-a-licious: поле hits або (про запас) products */
+export function parseSalResponse(json: unknown): FoodProduct[] {
+  if (!json || typeof json !== 'object') return [];
+  const j = json as Record<string, unknown>;
+  const hits = Array.isArray(j.hits) ? j.hits : Array.isArray(j.products) ? j.products : [];
+  return hits.map((x) => parseSalHit(x)).filter((p): p is FoodProduct => p !== null);
+}

@@ -19,6 +19,35 @@ const words = (s: string): string[] => foldKey(s).split(/[^\p{L}\p{N}]+/u).filte
 
 const STOP = new Set(['с', 'з', 'і', 'и', 'w', 'z', 'na', 'на', 'в', 'у', 'of', 'with', 'and', 'the']);
 
+/** Відстань редагування з перестановкою сусідніх літер; більше limit → limit + 1 (копія з search.ts: цей файл без імпортів) */
+function editDist(a: string, b: string, limit: number): number {
+  if (Math.abs(a.length - b.length) > limit) return limit + 1;
+  let prev2: number[] = [];
+  let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur: number[] = [i];
+    let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, prev2[j - 2] + 1);
+      cur[j] = v;
+      if (v < rowMin) rowMin = v;
+    }
+    if (rowMin > limit) return limit + 1;
+    prev2 = prev;
+    prev = cur;
+  }
+  return Math.min(prev[b.length], limit + 1);
+}
+
+/** Слово з опечаткою: від 4 літер — одна помилка, від 7 — до двох («sliedz» ≈ «sledz») */
+export function typoEq(a: string, b: string): boolean {
+  const len = Math.min(a.length, b.length);
+  if (len < 4) return false;
+  const d = len <= 6 ? 1 : 2;
+  return editDist(a, b, d) <= d;
+}
+
 /** Збіг основ слова: однакові або відрізняються лише закінченням (до 2 літер) */
 export function stemEq(a: string, b: string): boolean {
   if (a === b) return true;
@@ -208,6 +237,173 @@ const DICT: Entry[] = [
   ['peanut butter', 'Арахісова паста', 'арахисовая паста|арахісова паста|masło orzechowe'],
   ['chocolate dark', 'Чорний шоколад', 'темный шоколад|чорний шоколад|czekolada gorzka'],
   ['tofu', 'Тофу', 'тофу|tofu'],
+  // --- розширення словника ---
+  // фрукти та ягоди
+  ['figs', 'Інжир', 'инжир|інжир|figa|figi'],
+  ['currants european black', 'Чорна смородина', 'черная смородина|чорна смородина|czarna porzeczka|porzeczka czarna'],
+  ['currants red and white', 'Червона смородина', 'красная смородина|червона смородина|czerwona porzeczka|porzeczka czerwona'],
+  ['cranberries', 'Журавлина', 'клюква|журавлина|żurawina'],
+  ['gooseberries', 'Аґрус', 'крыжовник|аґрус|агрус|agrest'],
+  ['persimmons japanese', 'Хурма', 'хурма|persymona'],
+  ['nectarines', 'Нектарин', 'нектарин|nektarynka'],
+  ['limes', 'Лайм', 'лайм|limonka'],
+  ['prunes dried', 'Чорнослив', 'чернослив|чорнослив|suszone śliwki|śliwki suszone'],
+  ['coconut meat raw', 'Кокос', 'кокос|kokos'],
+  ['rhubarb', 'Ревінь', 'ревень|ревінь|rabarbar'],
+  ['blackberries', 'Ожина', 'ежевика|ожина|jeżyna|jeżyny'],
+  ['olives ripe canned', 'Оливки', 'оливки|маслины|маслини|oliwki'],
+  ['apple juice', 'Яблучний сік', 'яблочный сок|яблучний сік|sok jabłkowy'],
+  ['orange juice', 'Апельсиновий сік', 'апельсиновый сок|апельсиновий сік|sok pomarańczowy'],
+  ['pears asian', 'Груша азійська', 'нашi|наші|груша азиатская|gruszka azjatycka'],
+  // овочі та зелень
+  ['tomato paste', 'Томатна паста', 'томатная паста|томатна паста|koncentrat pomidorowy'],
+  ['tomato sauce', 'Томатний соус', 'томатный соус|томатний соус|sos pomidorowy'],
+  ['pickles cucumber dill', 'Солоні огірки', 'соленые огурцы|солоні огірки|квашені огірки|ogórek kiszony|ogórki kiszone|ogórki konserwowe'],
+  ['sauerkraut', 'Квашена капуста', 'квашеная капуста|квашена капуста|kapusta kiszona|kiszona kapusta'],
+  ['leeks', 'Порей', 'лук порей|цибуля порей|порей|por'],
+  ['parsley fresh', 'Петрушка', 'петрушка|pietruszka'],
+  ['dill weed fresh', 'Кріп', 'укроп|кріп|koperek'],
+  ['onions spring', 'Зелена цибуля', 'зеленый лук|зелена цибуля|szczypiorek|cebula dymka'],
+  ['turnips', 'Ріпа', 'репа|ріпа|rzepa'],
+  ['kohlrabi', 'Кольрабі', 'кольраби|кольрабі|kalarepa'],
+  ['brussels sprouts', 'Брюссельська капуста', 'брюссельская капуста|брюссельська капуста|brukselka'],
+  ['cabbage red', 'Червонокачанна капуста', 'краснокочанная капуста|червонокачанна капуста|kapusta czerwona'],
+  ['cabbage chinese pe-tsai', 'Пекінська капуста', 'пекинская капуста|пекінська капуста|kapusta pekińska'],
+  ['artichokes', 'Артишок', 'артишок|karczoch'],
+  ['ginger root raw', 'Імбир', 'имбирь|імбир|imbir'],
+  ['horseradish', 'Хрін', 'хрен|хрін|chrzan'],
+  ['parsnips', 'Пастернак', 'пастернак|pasternak'],
+  ['parsley root', 'Корінь петрушки', 'корень петрушки|корінь петрушки|pietruszka korzeń'],
+  ['lettuce iceberg', 'Салат айсберг', 'салат айсберг|айсберг|sałata lodowa|lodowa'],
+  ['arugula', 'Руккола', 'руккола|rukola'],
+  ['basil fresh', 'Базилік', 'базилик|базилік|bazylia'],
+  ['peppers hot chili', 'Перець чилі', 'перец чили|перець чилі|papryczka chili|chili'],
+  ['peppers sweet red', 'Червоний перець', 'красный перец|червоний перець|papryka czerwona'],
+  ['beans kidney', 'Квасоля червона', 'красная фасоль|червона квасоля|fasola czerwona'],
+  ['beans white', 'Квасоля біла', 'белая фасоль|біла квасоля|fasola biała|fasola jaś'],
+  ['peas split', 'Горох', 'горох|groch'],
+  ['soybeans', 'Соя', 'соя|soja'],
+  ['hummus', 'Хумус', 'хумус|hummus'],
+  ['sweet potato cooked baked', 'Батат запечений', 'запеченный батат|запечений батат|pieczony batat'],
+  ['sprouts alfalfa', 'Паростки', 'проростки|паростки|kiełki'],
+  ['seaweed', 'Морська капуста', 'морская капуста|морська капуста|wodorosty'],
+  // м’ясо, ковбаси, риба
+  ['pork loin', 'Свиняча вирізка', 'свиная вырезка|свиняча вирізка|schab|polędwica wieprzowa'],
+  ['pork ribs', 'Свинячі ребра', 'свиные ребра|свинячі ребра|żeberka'],
+  ['pork shoulder', 'Свиняча лопатка', 'свиная лопатка|свиняча лопатка|łopatka wieprzowa|karkówka'],
+  ['beef steak', 'Яловичий стейк', 'говяжий стейк|яловичий стейк|stek wołowy|stek'],
+  ['beef liver', 'Яловича печінка', 'говяжья печень|яловича печінка|wątroba wołowa'],
+  ['chicken liver', 'Курячa печінка', 'куриная печень|куряча печінка|wątróbka drobiowa|wątróbka z kurczaka|wątróbka'],
+  ['chicken wing', 'Курячі крильця', 'куриные крылья|курячі крильця|skrzydełka z kurczaka|skrzydełka'],
+  ['chicken drumstick', 'Куряча гомілка', 'куриная голень|куряча гомілка|голень|pałka z kurczaka|pałki'],
+  ['duck', 'Качка', 'утка|качка|kaczka'],
+  ['veal', 'Телятина', 'телятина|cielęcina'],
+  ['frankfurter', 'Сосиски', 'сосиски|сардельки|parówki|parówka|sardelki'],
+  ['polish sausage', 'Ковбаса', 'колбаса|ковбаса|kiełbasa|kielbasa'],
+  ['bologna', 'Докторська ковбаса', 'докторская колбаса|докторська ковбаса|парувки|kiełbasa szynkowa'],
+  ['salami', 'Салямі', 'салями|салямі|salami'],
+  ['liver sausage', 'Ліверна ковбаса', 'ливерная колбаса|ліверна ковбаса|pasztetowa|pasztet'],
+  ['sardines', 'Сардини', 'сардина|сардины|сардини|sardynki|sardynka'],
+  ['carp', 'Короп', 'карп|короп|karp'],
+  ['pike', 'Щука', 'щука|szczupak'],
+  ['pollock', 'Минтай', 'минтай|mintaj'],
+  ['tilapia', 'Тілапія', 'тилапия|тілапія|tilapia'],
+  ['halibut', 'Палтус', 'палтус|halibut'],
+  ['anchovies', 'Анчоуси', 'анчоусы|анчоуси|anchois|sardele'],
+  ['squid', 'Кальмар', 'кальмар|kalmar'],
+  ['crab', 'Краб', 'краб|krab'],
+  ['mussels', 'Мідії', 'мидии|мідії|małże|mule'],
+  ['caviar', 'Ікра', 'икра|ікра|kawior'],
+  ['fish sticks', 'Рибні палички', 'рыбные палочки|рибні палички|paluszki rybne'],
+  ['tuna canned in water', 'Тунець консервований', 'консервированный тунец|тунець консервований|tuńczyk w puszce|tuńczyk konserwowy'],
+  ['herring pickled', 'Оселедець солоний', 'соленая сельдь|солоний оселедець|оселедець солоний|śledź marynowany|śledź w occie|śledź solony'],
+  ['herring', 'Оселедець', 'селёдка|śledzie|śledziowy'],
+  ['smoked salmon', 'Лосось копчений', 'копченый лосось|лосось копчений|łosoś wędzony'],
+  ['egg white', 'Яєчний білок', 'яичный белок|яєчний білок|białko jaja|białko jajka'],
+  ['egg yolk', 'Яєчний жовток', 'яичный желток|яєчний жовток|żółtko jaja|żółtko jajka|жовток'],
+  // молочні
+  ['milk reduced fat 2%', 'Молоко 2%', 'молоко 2|молоко 1.5|mleko 2|mleko 1.5'],
+  ['milk nonfat', 'Молоко знежирене', 'обезжиренное молоко|знежирене молоко|mleko odtłuszczone|mleko 0'],
+  ['buttermilk', 'Маслянка', 'пахта|маслянка|maślanka'],
+  ['yogurt greek', 'Грецький йогурт', 'греческий йогурт|грецький йогурт|jogurt grecki'],
+  ['cheese cheddar', 'Сир чеддер', 'чеддер|cheddar'],
+  ['cheese parmesan', 'Пармезан', 'пармезан|parmezan'],
+  ['cheese feta', 'Сир фета', 'фета|feta'],
+  ['cheese gouda', 'Сир гауда', 'гауда|gouda|ser żółty|жовтий сир|сыр твердый|твердий сир'],
+  ['cheese edam', 'Сир едам', 'эдам|едам|edam'],
+  ['cheese swiss', 'Швейцарський сир', 'швейцарский сыр|швейцарський сир|ser szwajcarski|ементаль|emmentaler'],
+  ['cheese brie', 'Сир брі', 'бри|брі|brie'],
+  ['cheese camembert', 'Камамбер', 'камамбер|camembert'],
+  ['cream cheese', 'Вершковий сир', 'сливочный сыр|вершковий сир|серок сметанковий|ser kremowy|serek śmietankowy|serek'],
+  ['ricotta', 'Рікота', 'рикотта|рікота|ricotta'],
+  ['cheese processed', 'Плавлений сир', 'плавленый сыр|плавлений сир|ser topiony'],
+  ['cottage cheese lowfat', 'Сир нежирний', 'нежирный творог|сир нежирний|творог нежирный|twaróg chudy|twaróg półtłusty|serek wiejski|wiejski'],
+  ['condensed milk sweetened', 'Згущене молоко', 'сгущенка|сгущенное молоко|згущене молоко|згущівка|mleko skondensowane'],
+  ['ice cream vanilla', 'Морозиво', 'мороженое|морозиво|lody'],
+  ['kefir', 'Кефір', 'кефир|кефір|kefir'],
+  ['whey', 'Сироватка', 'сыворотка|сироватка|serwatka'],
+  // крупи, хліб, випічка
+  ['couscous', 'Кускус', 'кускус'],
+  ['bulgur', 'Булгур', 'булгур|bulgur'],
+  ['bread rye', 'Хліб житній', 'ржаной хлеб|житній хліб|хліб житній|chleb żytni'],
+  ['bread crumbs dry', 'Панірувальні сухарі', 'панировочные сухари|панірувальні сухарі|сухари|bułka tarta'],
+  ['rolls hamburger', 'Булочка', 'булочка|булка|bułka|bułki'],
+  ['tortillas', 'Тортилья', 'тортилья|тортилья|tortilla'],
+  ['crackers', 'Крекери', 'крекер|крекеры|крекери|krakersy'],
+  ['cereals corn flakes', 'Кукурудзяні пластівці', 'кукурузные хлопья|кукурудзяні пластівці|płatki kukurydziane'],
+  ['granola', 'Гранола', 'гранола|granola|musli|мюсли|мюслі'],
+  ['popcorn air-popped', 'Попкорн', 'попкорн|попкорн|popcorn'],
+  ['pizza cheese', 'Піца', 'пицца|піца|pizza'],
+  ['cornmeal', 'Кукурудзяне борошно', 'кукурузная мука|кукурудзяне борошно|mąka kukurydziana'],
+  ['rye flour', 'Борошно житнє', 'ржаная мука|житнє борошно|mąka żytnia'],
+  ['rice flour', 'Рисове борошно', 'рисовая мука|рисове борошно|mąka ryżowa'],
+  ['oat bran', 'Вівсяні висівки', 'овсяные отруби|вівсяні висівки|otręby owsiane'],
+  ['wheat bran', 'Пшеничні висівки', 'пшеничные отруби|пшеничні висівки|otręby pszenne|отруби|висівки|otręby'],
+  ['cornstarch', 'Крохмаль', 'крахмал|крохмаль|skrobia'],
+  ['pasta whole wheat', 'Макарони цільнозернові', 'цельнозерновые макароны|макарони цільнозернові|makaron razowy|makaron pełnoziarnisty'],
+  ['noodles egg', 'Локшина яєчна', 'яичная лапша|локшина яєчна|makaron jajeczny|lapsza|lokszyna'],
+  ['waffles', 'Вафлі', 'вафли|вафлі|wafle'],
+  ['pancakes', 'Млинці', 'блины|оладьи|млинці|налисники|naleśniki|pancakes'],
+  ['cake', 'Торт', 'торт|пирожное|тістечко|ciasto|tort'],
+  ['cookies butter', 'Печиво', 'печенье|печиво|ciastka|ciasteczka'],
+  ['croissants', 'Круасан', 'круассан|круасан|croissant|rogal'],
+  ['doughnuts', 'Пончик', 'пончик|пончики|pączek|pączki'],
+  // солодке, соуси, інше
+  ['chocolate milk', 'Молочний шоколад', 'молочный шоколад|молочний шоколад|czekolada mleczna'],
+  ['candies', 'Цукерки', 'конфеты|цукерки|cukierki'],
+  ['jams and preserves', 'Джем', 'джем|варенье|варення|повидло|dżem|konfitura'],
+  ['marshmallows', 'Зефір', 'зефир|зефір|маршмелоу|pianki|marshmallow'],
+  ['cocoa powder unsweetened', 'Какао', 'какао|какао-порошок|kakao'],
+  ['syrups maple', 'Кленовий сироп', 'кленовый сироп|кленовий сироп|syrop klonowy'],
+  ['mayonnaise', 'Майонез', 'майонез|majonez'],
+  ['ketchup', 'Кетчуп', 'кетчуп|ketchup'],
+  ['mustard prepared yellow', 'Гірчиця', 'горчица|гірчиця|musztarda'],
+  ['soy sauce', 'Соєвий соус', 'соевый соус|соєвий соус|sos sojowy'],
+  ['vinegar', 'Оцет', 'уксус|оцет|ocet'],
+  ['salt table', 'Сіль', 'соль|сіль|sól'],
+  ['margarine', 'Маргарин', 'маргарин|margaryna'],
+  ['lard', 'Сало', 'сало|свиное сало|smalec|słonina'],
+  ['oil coconut', 'Кокосова олія', 'кокосовое масло|кокосова олія|olej kokosowy'],
+  ['oil rapeseed canola', 'Олія ріпакова', 'рапсовое масло|ріпакова олія|олія ріпакова|olej rzepakowy'],
+  ['flaxseed', 'Льон', 'семена льна|насіння льону|льон|siemię lniane'],
+  ['chia seeds dried', 'Насіння чіа', 'чиа|чіа|семена чиа|nasiona chia|chia'],
+  ['sesame seeds', 'Кунжут', 'кунжут|sezam'],
+  ['pumpkin seeds', 'Гарбузове насіння', 'тыквенные семечки|гарбузове насіння|pestki dyni'],
+  ['pistachio nuts', 'Фісташки', 'фисташки|фісташки|pistacje'],
+  ['pecans', 'Пекан', 'пекан|orzechy pekan'],
+  ['pine nuts', 'Кедрові горіхи', 'кедровые орехи|кедрові горіхи|orzeszki piniowe'],
+  ['brazil nuts', 'Бразильський горіх', 'бразильский орех|бразильський горіх|orzechy brazylijskie'],
+  ['gelatin dry powder', 'Желатин', 'желатин|żelatyna'],
+  // напої
+  ['coffee brewed', 'Кава', 'кофе|кава|kawa'],
+  ['tea brewed', 'Чай', 'чай|herbata'],
+  ['beer regular', 'Пиво', 'пиво|piwo'],
+  ['wine red', 'Вино червоне', 'красное вино|червоне вино|wino czerwone'],
+  ['wine white', 'Вино біле', 'белое вино|біле вино|wino białe'],
+  ['alcoholic beverage vodka', 'Горілка', 'водка|горілка|wódka'],
+  ['carbonated beverage cola', 'Кола', 'кола|кока-кола|cola|coca cola'],
+  ['soy milk', 'Соєве молоко', 'соевое молоко|соєве молоко|mleko sojowe'],
+  ['almond milk', 'Мигдалеве молоко', 'миндальное молоко|мигдалеве молоко|mleko migdałowe'],
 ];
 
 interface Compiled {
@@ -221,6 +417,13 @@ const COMPILED: Compiled[] = DICT.map(([en, uk, forms]) => ({
   uk,
   forms: forms.split('|').map((f) => words(f).filter((w) => !STOP.has(w))),
 }));
+
+/** Усі слова словника (рос/укр/пол, без діакритики) — для підказок «можливо, ви шукали» */
+export function dictionaryWords(): string[] {
+  const out = new Set<string>();
+  for (const e of COMPILED) for (const f of e.forms) for (const w of f) out.add(w);
+  return [...out];
+}
 
 // ---------------- Розбір запиту ----------------
 
@@ -250,22 +453,27 @@ export function parseUsdaQuery(raw: string): UsdaQuery | null {
   }
   if (rest.length === 0) return null;
 
+  // Спершу точний збіг; якщо його немає — з урахуванням опечаток (точний завжди важливіший)
   let best: { e: Compiled; size: number } | null = null;
-  for (const e of COMPILED) {
-    for (const form of e.forms) {
-      if (form.length === 0) continue;
-      const used = new Set<number>();
-      const ok = form.every((fw) => {
-        const i = rest.findIndex((q, idx) => !used.has(idx) && stemEq(q, fw));
-        if (i < 0) return false;
-        used.add(i);
-        return true;
-      });
-      // усі слова запиту мають бути пояснені, інакше ризик показати не той продукт
-      if (ok && used.size === rest.length && (!best || form.length > best.size)) best = { e, size: form.length };
+  for (const fuzzy of [false, true]) {
+    for (const e of COMPILED) {
+      for (const form of e.forms) {
+        if (form.length === 0) continue;
+        const used = new Set<number>();
+        const ok = form.every((fw) => {
+          const i = rest.findIndex((q, idx) => !used.has(idx) && (stemEq(q, fw) || (fuzzy && typoEq(q, fw))));
+          if (i < 0) return false;
+          used.add(i);
+          return true;
+        });
+        // усі слова запиту мають бути пояснені, інакше ризик показати не той продукт
+        if (ok && used.size === rest.length && (!best || form.length > best.size)) best = { e, size: form.length };
+      }
     }
+    if (best) break;
   }
-  if (best) return { terms: words(best.e.en), label: best.e.uk, want };
+  const hit = best as { e: Compiled; size: number } | null;
+  if (hit) return { terms: words(hit.e.en), label: hit.e.uk, want };
 
   // Англійський запит напряму (apple, chicken breast, boiled rice)
   if (/^[\x20-\x7e]+$/.test(original)) return { terms: rest, label: null, want };
